@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Spanish Villa</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+
+    #loading-screen {
+      position: fixed; inset: 0;
+      background: linear-gradient(135deg, #1a0a00 0%, #3d1c00 50%, #1a0a00 100%);
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; z-index: 9999; color: #f5c97a;
+      font-family: Georgia, serif;
+    }
+    #loading-screen h1 { font-size: 2.5rem; margin-bottom: 1rem; letter-spacing: 4px; }
+    #loading-screen p  { font-size: 1rem; opacity: 0.75; margin-top: 0.5rem; }
+    .spinner {
+      width: 60px; height: 60px;
+      border: 4px solid rgba(245,201,122,0.2);
+      border-top: 4px solid #f5c97a;
+      border-radius: 50%; animation: spin 1s linear infinite; margin: 20px auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #ui-overlay {
+      position: fixed; top: 15px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.65); color: #f5c97a;
+      padding: 8px 22px; border-radius: 20px; font-family: Georgia, serif;
+      font-size: 0.85rem; z-index: 200; pointer-events: none;
+      border: 1px solid rgba(245,201,122,0.4);
+    }
+    #room-label {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.7); color: #f5c97a;
+      padding: 10px 26px; border-radius: 25px; font-family: Georgia, serif;
+      font-size: 1rem; z-index: 200; letter-spacing: 2px;
+      border: 1px solid rgba(245,201,122,0.4);
+    }
+    /* Force A-Frame canvas to fill screen */
+    a-scene, canvas { 
+      position: fixed !important; 
+      top: 0 !important; left: 0 !important; 
+      width: 100% !important; height: 100% !important; 
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <h1>🏛 VILLA ESPAÑOLA</h1>
+  <div class="spinner"></div>
+  <p>Loading 3D model & textures…</p>
+  <p id="load-status" style="font-size:0.8rem;margin-top:12px;opacity:0.5;"></p>
+</div>
+
+<div id="ui-overlay">🏠 Spanish Villa VR &nbsp;|&nbsp; WASD to Move &nbsp;|&nbsp; Click + Drag to Look</div>
+<div id="room-label">EXTERIOR</div>
+
+<a-scene
+  id="main-scene"
+  loading-screen="enabled: false"
+  renderer="antialias: true; colorManagement: true; logarithmicDepthBuffer: true"
+  vr-mode-ui="enabled: false"
+>
+  <a-assets timeout="180000" crossorigin="anonymous">
+    <a-asset-item id="villa-model" src="./scene.gltf"></a-asset-item>
+  </a-assets>
+
+  <!-- Sky -->
+  <a-sky color="#7ec8e3"></a-sky>
+
+  <!-- Lights -->
+  <a-light type="ambient"     color="#ffffff" intensity="1.5"></a-light>
+  <a-light type="directional" color="#fff8f0" intensity="2.0" position="1 2 1"></a-light>
+  <a-light type="directional" color="#c8e0ff" intensity="0.8" position="-1 1 -1"></a-light>
+
+  <!--
+    The GLTF root node has a rotation matrix that converts Y-up to Z-up.
+    Bounding box (after that rotation): roughly -46 to +43 on X, 0 to ~22 on Y, -50 to +24 on Z
+    Model center X≈-1.7, height center Y≈5, Z center≈-13
+    We place camera outside the model looking toward it.
+  -->
+  <a-entity
+    id="villa"
+    gltf-model="#villa-model"
+    position="0 0 0"
+    scale="1 1 1"
+  ></a-entity>
+
+  <!-- Camera – positioned outside the front of the villa, looking inward -->
+  <a-entity id="rig" position="-1.7 4 30">
+    <a-camera
+      look-controls="pointerLockEnabled: false; reverseMouseDrag: false"
+      wasd-controls="acceleration: 50; fly: true"
+      near="0.1"
+      far="1000"
+    ></a-camera>
+  </a-entity>
+
+</a-scene>
+
+<script>
+  const loadStatus = document.getElementById('load-status');
+
+  // Track asset loading progress
+  const asset = document.getElementById('villa-model');
+  console.log('Asset element:', asset);
+  console.log('Current URL:', window.location.href);
+  console.log('Base path:', window.location.pathname);
+  
+  asset.addEventListener('progress', e => {
+    console.log('Progress:', e.detail);
+    if (e.detail && e.detail.loaded && e.detail.total) {
+      const pct = Math.round(e.detail.loaded / e.detail.total * 100);
+      loadStatus.textContent = `Model: ${pct}%`;
+    }
+  });
+  asset.addEventListener('loaded', () => { 
+    console.log('Model loaded successfully');
+    loadStatus.textContent = 'Model loaded ✓'; 
+  });
+  asset.addEventListener('error', e => { 
+    console.error('Model error:', e);
+    loadStatus.textContent = '⚠ Model error – check console'; 
+  });
+
+  function hideLoader() {
+    const ls = document.getElementById('loading-screen');
+    ls.style.transition = 'opacity 1.2s';
+    ls.style.opacity = '0';
+    setTimeout(() => ls.style.display = 'none', 1300);
+  }
+
+  const scene = document.getElementById('main-scene');
+  console.log('Scene element:', scene);
+  
+  scene.addEventListener('loaded', () => {
+    console.log('Scene loaded successfully');
+    const villa = document.getElementById('villa');
+    console.log('Villa entity:', villa);
+    if (villa && villa.object3D) {
+      console.log('Villa object3D:', villa.object3D);
+    }
+    setTimeout(hideLoader, 600);
+  });
+  
+  scene.addEventListener('error', (e) => {
+    console.error('Scene error:', e);
+  });
+
+  // Hard fallback – never leave user staring at black
+  setTimeout(() => {
+    const ls = document.getElementById('loading-screen');
+    if (ls && ls.style.display !== 'none') {
+      console.warn('Forcing loader hide after 20s timeout');
+      hideLoader();
+    }
+  }, 20000);
+
+  // Room label (optional, won't break anything)
+  const roomLabel = document.getElementById('room-label');
+  setInterval(() => {
+    const cam = document.querySelector('[camera]');
+    if (!cam) return;
+    const p = cam.object3D.getWorldPosition(new THREE.Vector3());
+    let label = '🏠 VILLA ESPAÑOLA';
+    if (p.z > 20)                              label = '🏡 COURTYARD ENTRANCE';
+    else if (p.z > 5 && p.z <= 20)            label = '🌿 GARDENS';
+    else if (p.z <= 5 && p.z > -10)           label = '🏠 MAIN VILLA';
+    else if (p.z <= -10)                       label = '🛋️ INTERIOR';
+    if (p.y > 8)                               label = '🏛️ UPPER LEVEL';
+    if (roomLabel.textContent !== label) roomLabel.textContent = label;
+  }, 600);
+</script>
+</body>
+</html>
